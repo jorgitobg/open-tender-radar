@@ -1,6 +1,8 @@
 from datetime import date
 from pathlib import Path
 
+import pytest
+
 from open_tender_radar.adapters.placsp import parse_placsp
 from open_tender_radar.adapters.ted import parse_ted
 from open_tender_radar.domain.models import Source
@@ -182,4 +184,15 @@ def test_ted_absent_or_empty_currency_keeps_previous_behaviour() -> None:
 
 def test_ted_non_string_currency_is_reported_not_coerced() -> None:
     res = parse_ted(_ted_with('["10"]', "[1]"))
+    assert not res.tenders and "estimated-value-cur-lot" in res.issues[0].reason
+
+
+def test_ted_blank_lot_currency_next_to_declared_one_is_not_eur() -> None:
+    t = parse_ted(_ted_with('["10", "20"]', '["EUR", " "]')).tenders[0]
+    assert t.currency == "EUR+UNDECLARED"
+
+
+@pytest.mark.parametrize("bad", ['""', "0", "{}", '"EUR"'])
+def test_ted_falsey_or_scalar_currency_is_reported_not_ignored(bad: str) -> None:
+    res = parse_ted(_ted_with('["10"]', bad))
     assert not res.tenders and "estimated-value-cur-lot" in res.issues[0].reason
