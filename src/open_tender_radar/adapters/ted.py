@@ -30,6 +30,24 @@ def _buyer(notice: dict[str, Any]) -> str:
     return ""
 
 
+def _currency(notice: dict[str, Any]) -> str | None:
+    """Distinct lot currencies, upper-cased and joined, so a mix can never pass as EUR.
+
+    A blank entry next to declared ones is kept as ``UNDECLARED`` (one lot's currency is
+    unknown, so the summed value cannot be compared). All blank or no field: ``None``.
+    """
+    raw = cast("Any", notice.get("estimated-value-cur-lot"))
+    if raw is None:
+        return None
+    if not isinstance(raw, list) or not all(isinstance(c, str) for c in cast("list[Any]", raw)):
+        raise ValueError("estimated-value-cur-lot must be a list of strings")
+    entries = [c.strip().upper() for c in cast("list[str]", raw)]
+    codes = {c for c in entries if c}
+    if codes and "" in entries:
+        codes.add("UNDECLARED")
+    return "+".join(sorted(codes)) or None
+
+
 def _parse_one(notice: dict[str, Any]) -> Tender:
     pub = notice["publication-number"]
     values = [float(v) for v in cast("list[Any]", notice.get("estimated-value-lot") or [])]
@@ -49,6 +67,7 @@ def _parse_one(notice: dict[str, Any]) -> Tender:
         buyer=_buyer(notice),
         cpv=frozenset(notice.get("classification-cpv") or []),
         estimated_value=sum(values) if values else None,
+        currency=_currency(notice),
         deadline=min(deadlines) if deadlines else None,
         notice_type=notice_type or None,
     )
