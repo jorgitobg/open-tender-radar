@@ -150,6 +150,36 @@ def test_placsp_amount_without_currency_id_is_unknown_currency() -> None:
     assert t.currency is None and t.estimated_value == 1000.0
 
 
-def test_ted_does_not_report_a_currency() -> None:
+def _ted_with(values: str, cur: str | None) -> str:
+    cur_part = f', "estimated-value-cur-lot": {cur}' if cur is not None else ""
+    return (
+        '{"notices": [{"publication-number": "9-2026", "notice-title": {"spa": "t"},'
+        f' "estimated-value-lot": {values}{cur_part}}}]}}'
+    )
+
+
+def test_ted_recorded_fixture_value_notice_is_eur() -> None:
     res = parse_ted((FIX / "ted_search_sample.json").read_bytes())
-    assert {t.currency for t in res.tenders} == {None}
+    with_value = [t for t in res.tenders if t.estimated_value is not None]
+    assert with_value and all(t.currency == "EUR" for t in with_value)
+
+
+def test_ted_single_declared_currency_is_read() -> None:
+    t = parse_ted(_ted_with('["10", "20"]', '["usd", "USD"]')).tenders[0]
+    assert t.currency == "USD" and t.estimated_value == 30.0
+
+
+def test_ted_mixed_lot_currencies_are_kept_visible_not_merged() -> None:
+    t = parse_ted(_ted_with('["10", "20"]', '["EUR", "USD"]')).tenders[0]
+    assert t.currency == "EUR+USD"
+
+
+def test_ted_absent_or_empty_currency_keeps_previous_behaviour() -> None:
+    assert parse_ted(_ted_with('["10"]', None)).tenders[0].currency is None
+    assert parse_ted(_ted_with('["10"]', "[]")).tenders[0].currency is None
+    assert parse_ted(_ted_with('["10"]', '[""]')).tenders[0].currency is None
+
+
+def test_ted_non_string_currency_is_reported_not_coerced() -> None:
+    res = parse_ted(_ted_with('["10"]', "[1]"))
+    assert not res.tenders and "estimated-value-cur-lot" in res.issues[0].reason

@@ -173,3 +173,10 @@ def test_other_currency_without_value_limits_still_passes_the_value_criterion() 
     ev = evaluate(mk(estimated_value=5000.0, currency="USD"), p, TODAY)
     value = next(c for c in ev.criteria if c.name == "value")
     assert value.outcome is Outcome.PASS
+
+
+def test_ted_mixed_currency_value_is_unknown_never_compared() -> None:
+    ev = evaluate(mk(estimated_value=10.0, currency="EUR+USD"), PROFILE, TODAY)
+    value = next(c for c in ev.criteria if c.name == "value")
+    assert value.outcome is Outcome.UNKNOWN
+    assert value.evidence == "value in EUR+USD, not converted"
