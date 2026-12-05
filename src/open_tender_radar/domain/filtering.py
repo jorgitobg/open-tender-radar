@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .models import Profile, Tender
+from .text import fold
 
 
 @dataclass(frozen=True, slots=True)
@@ -13,21 +14,17 @@ class Match:
     reasons: tuple[str, ...]
 
 
-def _norm(text: str) -> str:
-    return text.casefold()
-
-
 def match_tender(tender: Tender, profile: Profile) -> Match | None:
     """Return a Match (with reasons) if the tender fits the profile, else None."""
-    text = _norm(tender.title)
+    text = fold(tender.title)
     for kw in profile.exclude_keywords:
-        if _norm(kw) in text:
+        if fold(kw) in text:
             return None
     reasons: list[str] = []
     cpv_hits = sorted(c for c in tender.cpv if c.startswith(profile.cpv_prefixes))
     if cpv_hits:
         reasons.append(f"CPV {', '.join(cpv_hits)} matches profile prefixes")
-    kw_hits = [kw for kw in profile.include_keywords if _norm(kw) in text]
+    kw_hits = [kw for kw in profile.include_keywords if fold(kw) in text]
     if kw_hits:
         reasons.append(f"keywords in title: {', '.join(kw_hits)}")
     if not reasons:

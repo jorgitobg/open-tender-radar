@@ -135,7 +135,7 @@ First lines of the real output:
 
 ## Limitations
 
-- Keyword matching is substring match on the title only (no stemming, no summary or description text), so it can miss or over-match. In the demo, a SOC tender is GO although no profile keyword appears in its title (it passes on CPV).
+- Keyword matching is substring match on the title only (no stemming, no summary or description text), so it can miss or over-match. Case and accents are ignored on both sides (`analisis` matches `análisis`, in include and exclude keywords alike); the letter `ñ` stays distinct from `n`. A wider exclude match can therefore turn a former GO into NO_GO. In the demo, a SOC tender is GO although no profile keyword appears in its title (it passes on CPV).
 - Many TED notices have no estimated value or deadline in the returned fields; those become REVIEW, not GO.
 - TED values are summed over lots and the earliest lot deadline is used; PLACSP uses `EstimatedOverallContractAmount` and the submission end date. Time zones and times of day are ignored.
 - Notice status comes from the TED notice type (`can-*` = already awarded) and the PLACSP folder status code (`ADJ`/`RES`/`ANUL` fail). The code meanings follow the public PLACSP syndication codelist as commonly documented; the codelist file itself was not machine-readable when this was written, so only those three codes are treated as closed and `EV` stays unknown. Other TED types (e.g. modifications, prior information notices) are not interpreted; expired notices are still caught by the deadline rule.

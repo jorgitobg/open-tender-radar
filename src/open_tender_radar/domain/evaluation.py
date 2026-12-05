@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date
 
 from .models import Criterion, Evaluation, Outcome, Profile, Source, Tender, Verdict
+from .text import fold
 
 
 def _cpv(tender: Tender, profile: Profile) -> Criterion:
@@ -50,11 +51,11 @@ def _deadline(tender: Tender, profile: Profile, today: date) -> Criterion:
 
 
 def _keywords(tender: Tender, profile: Profile) -> Criterion:
-    text = tender.title.casefold()
-    bad = [k for k in profile.exclude_keywords if k.casefold() in text]
+    text = fold(tender.title)
+    bad = [k for k in profile.exclude_keywords if fold(k) in text]
     if bad:
         return Criterion("keywords", Outcome.FAIL, f"excluded keywords: {', '.join(bad)}")
-    good = [k for k in profile.include_keywords if k.casefold() in text]
+    good = [k for k in profile.include_keywords if fold(k) in text]
     if good:
         return Criterion("keywords", Outcome.PASS, f"keywords: {', '.join(good)}")
     return Criterion("keywords", Outcome.UNKNOWN, "no profile keyword in title")
