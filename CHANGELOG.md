@@ -8,6 +8,7 @@
 - PLACSP `currencyID` on the estimated amount is read into a new `Tender.currency` field. A value in a currency other than EUR is no longer compared with the (EUR) profile limits: the `value` criterion is `unknown` with the evidence "value in XXX, not converted" and there is no conversion. EUR and undeclared currency behave as before. The recorded fixtures only contain EUR, so demo, text, Markdown and JSON output are byte-identical to before.
 - PLACSP `ContractFolderStatusCode` is parsed and feeds the `status` criterion: `ADJ` / `RES` / `ANUL` fail, `PUB` passes, `EV` and other codes are unknown. In the demo no verdict changes: PLACSP:2027/001/PNSP (ADJ) was already NO_GO on value and now also fails status; PLACSP:412026 (PUB) passes status; the three `EV` tenders show status unknown; the other verdicts are untouched. The matrix `status` column is now filled for PLACSP.
 - TED notice type is parsed; award notices (`can-*`) now fail a new `status` criterion and are NO_GO. In the demo, TED:674568-2026 and TED:674694-2026 move from REVIEW to NO_GO; all other verdicts are unchanged. The Markdown matrix gains a `status` column (`-` for PLACSP).
+- Profile numbers are validated on load: `min_value`, `max_value` and `min_days_to_deadline` must be finite and non-negative (no booleans), days must be whole and `min_value` must not exceed `max_value`; otherwise loading raises `ValueError` naming the field. Before, `.nan` silently disabled a limit, `true` became 1 and `7.9` days became 7. Valid profiles are unaffected.
 
 ## 0.1.0
 

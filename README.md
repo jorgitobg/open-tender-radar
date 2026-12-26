@@ -33,6 +33,8 @@ Own data (files you downloaded yourself from the public sources):
 python -m open_tender_radar --profile examples/profile.yaml --ted ted.json --placsp feed.atom [--today 2026-11-04]
 ```
 
+Profile numbers: `min_value` and `max_value` (EUR) are optional finite numbers of 0 or more, with `min_value` not above `max_value`; `min_days_to_deadline` is a whole number of 0 or more (default 7). Anything else is rejected on load.
+
 ## Demo output
 
 `python -m open_tender_radar.demo` triages the recorded fixtures against `examples/profile.yaml`, with "today" pinned to 2026-11-04 (the recording date) so the output is reproducible:
