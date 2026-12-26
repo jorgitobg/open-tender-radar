@@ -196,3 +196,53 @@ def test_ted_blank_lot_currency_next_to_declared_one_is_not_eur() -> None:
 def test_ted_falsey_or_scalar_currency_is_reported_not_ignored(bad: str) -> None:
     res = parse_ted(_ted_with('["10"]', bad))
     assert not res.tenders and "estimated-value-cur-lot" in res.issues[0].reason
+
+
+def _synthetic_placsp(amount: str) -> bytes:
+    return f"""<feed xmlns="http://www.w3.org/2005/Atom"
+ xmlns:cbc="urn:dgpe:names:draft:codice:schema:xsd:CommonBasicComponents-2"
+ xmlns:ext="urn:dgpe:names:draft:codice-place-ext:schema:xsd:CommonAggregateComponents-2">
+<entry><title>Synthetic</title><ext:ContractFolderStatus>
+<cbc:ContractFolderID>SYN-1</cbc:ContractFolderID>
+<cbc:EstimatedOverallContractAmount currencyID="EUR">{amount}</cbc:EstimatedOverallContractAmount>
+</ext:ContractFolderStatus></entry></feed>""".encode()
+
+
+def _ted_with_values(values: str) -> str:
+    return (
+        '{"notices": [{"publication-number": "1-2026", "notice-title": {"eng": "Synthetic"}, '
+        f'"estimated-value-lot": {values}}}]}}'
+    )
+
+
+@pytest.mark.parametrize("amount", ["NaN", "inf", "-inf", "Infinity", "1e999", "-1"])
+def test_placsp_unusable_amount_is_unpublished(amount: str) -> None:
+    res = parse_placsp(_synthetic_placsp(amount))
+    assert not res.issues
+    assert res.tenders[0].estimated_value is None
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        "[NaN]",
+        '["NaN"]',
+        "[Infinity]",
+        '["-inf"]',
+        "[-1]",
+        "[500, -1]",
+        "[500, NaN]",
+        "[1e308, 1e308]",
+        "[1" + "0" * 400 + "]",
+        "[true]",
+    ],
+)
+def test_ted_unusable_lot_value_makes_total_unpublished(values: str) -> None:
+    res = parse_ted(_ted_with_values(values))
+    assert not res.issues
+    assert res.tenders[0].estimated_value is None
+
+
+def test_zero_and_finite_values_are_kept() -> None:
+    assert parse_placsp(_synthetic_placsp("0")).tenders[0].estimated_value == 0.0
+    assert parse_ted(_ted_with_values('["10.5", 2]')).tenders[0].estimated_value == 12.5
