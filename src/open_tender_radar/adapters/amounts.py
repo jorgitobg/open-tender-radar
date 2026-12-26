@@ -18,18 +18,15 @@ def total_amount(raw: Iterable[Any]) -> float | None:
     unpublished: a partial sum could pass the profile limits by mistake. Non-numeric
     text still raises ``ValueError`` so the adapter reports the entry as an issue.
     """
-    values: list[float] = []
-    for item in raw:
-        if isinstance(item, bool):
-            return None
-        try:
-            value = float(item)
-        except OverflowError:
-            return None
-        if not _usable(value):
-            return None
-        values.append(value)
-    if not values:
+    items = list(raw)
+    try:
+        # Convert every item first so non-numeric ones are reported whatever their position.
+        values = [float(item) for item in items]
+    except OverflowError:
+        return None
+    if not values or any(isinstance(item, bool) for item in items):
+        return None
+    if not all(_usable(v) for v in values):
         return None
     total = sum(values)
     return total if _usable(total) else None

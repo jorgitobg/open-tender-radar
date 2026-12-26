@@ -246,3 +246,9 @@ def test_ted_unusable_lot_value_makes_total_unpublished(values: str) -> None:
 def test_zero_and_finite_values_are_kept() -> None:
     assert parse_placsp(_synthetic_placsp("0")).tenders[0].estimated_value == 0.0
     assert parse_ted(_ted_with_values('["10.5", 2]')).tenders[0].estimated_value == 12.5
+
+
+@pytest.mark.parametrize("values", ['[-1, "abc"]', '["abc", -1]', "[true, null]"])
+def test_ted_non_numeric_lot_value_is_reported_in_any_order(values: str) -> None:
+    res = parse_ted(_ted_with_values(values))
+    assert not res.tenders and len(res.issues) == 1
