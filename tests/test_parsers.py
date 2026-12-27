@@ -196,3 +196,12 @@ def test_ted_blank_lot_currency_next_to_declared_one_is_not_eur() -> None:
 def test_ted_falsey_or_scalar_currency_is_reported_not_ignored(bad: str) -> None:
     res = parse_ted(_ted_with('["10"]', bad))
     assert not res.tenders and "estimated-value-cur-lot" in res.issues[0].reason
+
+
+@pytest.mark.parametrize("notices", ["5", '"abc"', '{"a": 1}', "null"])
+def test_ted_non_list_notices_is_unreadable_response(notices: str) -> None:
+    result = parse_ted('{"notices": ' + notices + "}")
+    assert result.tenders == ()
+    assert len(result.issues) == 1
+    assert result.issues[0].ref == "<response>"
+    assert result.issues[0].reason == "unreadable: notices must be a list"
