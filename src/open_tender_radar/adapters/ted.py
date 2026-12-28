@@ -78,11 +78,13 @@ def parse_ted(payload: bytes | str) -> ParseResult:
     try:
         data = json.loads(payload)
         notices = data["notices"]
+        if not isinstance(notices, list):
+            raise TypeError("notices must be a list")
     except (ValueError, KeyError, TypeError) as exc:
         return ParseResult((), (ParseIssue(Source.TED, "<response>", f"unreadable: {exc}"),))
     tenders: list[Tender] = []
     issues: list[ParseIssue] = []
-    for i, notice in enumerate(notices):
+    for i, notice in enumerate(cast("list[Any]", notices)):
         try:
             tenders.append(_parse_one(notice))
         except (KeyError, ValueError, TypeError, AttributeError) as exc:

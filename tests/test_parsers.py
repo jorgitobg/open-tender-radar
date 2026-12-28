@@ -198,6 +198,15 @@ def test_ted_falsey_or_scalar_currency_is_reported_not_ignored(bad: str) -> None
     assert not res.tenders and "estimated-value-cur-lot" in res.issues[0].reason
 
 
+@pytest.mark.parametrize("notices", ["5", '"abc"', '{"a": 1}', "null"])
+def test_ted_non_list_notices_is_unreadable_response(notices: str) -> None:
+    result = parse_ted('{"notices": ' + notices + "}")
+    assert result.tenders == ()
+    assert len(result.issues) == 1
+    assert result.issues[0].ref == "<response>"
+    assert result.issues[0].reason == "unreadable: notices must be a list"
+
+
 def _synthetic_placsp(amount: str) -> bytes:
     return f"""<feed xmlns="http://www.w3.org/2005/Atom"
  xmlns:cbc="urn:dgpe:names:draft:codice:schema:xsd:CommonBasicComponents-2"
