@@ -63,7 +63,8 @@ def _value(notice: dict[str, Any]) -> tuple[float | None, str | None]:
     """The procedure-level total when TED publishes one, otherwise the sum of the lots.
 
     The two are never added. Lot fields are validated either way. An unusable procedure
-    total stays unpublished instead of falling back to the lots.
+    total stays unpublished instead of falling back to the lots. A zero procedure total
+    is a placeholder TED uses for "no figure": the lots count only if their sum is positive.
     """
     lot_total = total_amount(_list(notice, "estimated-value-lot"))
     lot_currency = _currency(notice)
@@ -75,11 +76,17 @@ def _value(notice: dict[str, Any]) -> tuple[float | None, str | None]:
     raw = cast("Any", notice.get("estimated-value-cur-proc"))
     if raw is not None and not isinstance(raw, str):
         raise ValueError("estimated-value-cur-proc must be a string")
+    try:
+        amount = total_amount([total])
+    except ValueError:
+        raise ValueError("estimated-value-proc is not a number") from None
+    if amount == 0:
+        return lot_total or None, lot_currency
     currency = raw.strip().upper() if raw else ""
     if currency and lot_currency and currency != lot_currency:
         # Conflicting declarations are kept visible so the value is never compared.
         currency = "+".join(sorted({currency, *lot_currency.split("+")}))
-    return total_amount([total]), currency or lot_currency
+    return amount, currency or lot_currency
 
 
 def _parse_one(notice: dict[str, Any]) -> Tender:

@@ -364,3 +364,22 @@ def test_ted_disagreeing_procedure_and_lot_currencies_are_not_compared_as_eur() 
 def test_ted_malformed_procedure_fields_are_reported(fields: str) -> None:
     res = parse_ted(_ted_proc(fields))
     assert not res.tenders and len(res.issues) == 1
+
+
+@pytest.mark.parametrize("zero", ['"0"', '"0.00"', "0"])
+def test_ted_zero_procedure_total_is_a_placeholder_not_a_value(zero: str) -> None:
+    alone = parse_ted(_ted_proc(f'"estimated-value-proc": {zero}'))
+    assert not alone.issues and alone.tenders[0].estimated_value is None
+    zero_lots = _ted_proc(f'"estimated-value-proc": {zero}, "estimated-value-lot": ["0"]')
+    assert parse_ted(zero_lots).tenders[0].estimated_value is None
+    real_lots = _ted_proc(
+        f'"estimated-value-proc": {zero}, "estimated-value-lot": ["0", "2500000"], '
+        '"estimated-value-cur-lot": ["EUR"]'
+    )
+    tender = parse_ted(real_lots).tenders[0]
+    assert tender.estimated_value == 2500000.0 and tender.currency == "EUR"
+
+
+def test_ted_non_numeric_procedure_value_names_the_field() -> None:
+    res = parse_ted(_ted_proc('"estimated-value-proc": "abc"'))
+    assert "estimated-value-proc" in res.issues[0].reason
