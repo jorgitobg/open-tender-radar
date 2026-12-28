@@ -6,6 +6,7 @@ import json
 from datetime import date
 from typing import Any, cast
 
+from open_tender_radar.adapters.amounts import total_amount
 from open_tender_radar.domain.models import ParseIssue, ParseResult, Source, Tender
 
 
@@ -50,7 +51,6 @@ def _currency(notice: dict[str, Any]) -> str | None:
 
 def _parse_one(notice: dict[str, Any]) -> Tender:
     pub = notice["publication-number"]
-    values = [float(v) for v in cast("list[Any]", notice.get("estimated-value-lot") or [])]
     deadlines = [
         _date(d) for d in cast("list[Any]", notice.get("deadline-receipt-tender-date-lot") or [])
     ]
@@ -66,7 +66,7 @@ def _parse_one(notice: dict[str, Any]) -> Tender:
         title=title,
         buyer=_buyer(notice),
         cpv=frozenset(notice.get("classification-cpv") or []),
-        estimated_value=sum(values) if values else None,
+        estimated_value=total_amount(cast("list[Any]", notice.get("estimated-value-lot") or [])),
         currency=_currency(notice),
         deadline=min(deadlines) if deadlines else None,
         notice_type=notice_type or None,

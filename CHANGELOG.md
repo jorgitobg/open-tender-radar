@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Fixed
+- NaN, infinite, negative or out-of-range estimated amounts from TED or PLACSP (and JSON booleans in TED) are treated as not published (`value` is `unknown`) instead of being compared with the profile limits; `NaN` used to pass as "within limits". One unusable TED lot value leaves the whole total unpublished. Fixture output is unchanged.
+
 ### Changed
 - A TED response whose `notices` is not a list (number, string, object or null) is reported as one unreadable-response issue. Before, a number or null raised `TypeError`, and a string or object produced one issue per character or key.
 - Include and exclude keywords are matched accent-insensitively (NFKD, combining marks stripped, casefold) through one shared helper used by screening and filtering; `ñ` is kept distinct from `n`. Evidence text keeps the keyword as the profile wrote it. Before, a title 'Servicio de análisis de datos e informática' with keywords `analisis`/`informatica` gave `keywords: unknown`. Demo, text, Markdown and JSON output on the recorded fixtures are byte-identical to before: no verdict changes. Possible effect for existing profiles: an exclude keyword now also hits accent variants, which can turn a GO into NO_GO.
