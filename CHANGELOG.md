@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Fixed
+- TED `estimated-value-proc` / `estimated-value-cur-proc` (the procedure-level total) are read. Before, a notice that published only that total was reported as "estimated value not published". The procedure total takes precedence over the sum of lots and is never added to it, so a notice carrying both can change value; conflicting currencies are not compared; a zero procedure total is ignored as a placeholder. Demo output on the recorded fixtures is unchanged.
 - A TED notice whose `estimated-value-lot`, `classification-cpv` or `deadline-receipt-tender-date-lot` is not a list (absent and null are still accepted) is reported as a parse issue. Before, a string or object was iterated: a value of `"500"` was read as 5 and a CPV string as single characters, with no issue. A non-text CPV item is now a parse issue too; `null` there used to abort the whole run. Fixture output is unchanged.
 - NaN, infinite, negative or out-of-range estimated amounts from TED or PLACSP (and JSON booleans in TED) are treated as not published (`value` is `unknown`) instead of being compared with the profile limits; `NaN` used to pass as "within limits". One unusable TED lot value leaves the whole total unpublished. Fixture output is unchanged.
 

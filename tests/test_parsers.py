@@ -301,3 +301,85 @@ def test_ted_non_string_cpv_item_is_reported(item: str) -> None:
     )
     assert not res.tenders
     assert res.issues[0].ref == "1-2026" and "classification-cpv" in res.issues[0].reason
+
+
+def _ted_proc(fields: str) -> str:
+    return (
+        '{"notices": [{"publication-number": "3-2026", "notice-title": {"eng": "Synthetic"}, '
+        + fields
+        + "}]}"
+    )
+
+
+def test_ted_procedure_value_alone_is_published() -> None:
+    res = parse_ted(
+        _ted_proc('"estimated-value-proc": "460220.4", "estimated-value-cur-proc": "eur"')
+    )
+    assert not res.issues
+    assert res.tenders[0].estimated_value == 460220.4
+    assert res.tenders[0].currency == "EUR"
+
+
+def test_ted_procedure_total_wins_over_lots_and_is_never_added_to_them() -> None:
+    fields = (
+        '"estimated-value-proc": "100", "estimated-value-cur-proc": "EUR", '
+        '"estimated-value-lot": ["40", "50"], "estimated-value-cur-lot": ["EUR"]'
+    )
+    assert parse_ted(_ted_proc(fields)).tenders[0].estimated_value == 100.0
+
+
+@pytest.mark.parametrize("bad", ['"NaN"', '"-1"', '"inf"', "true"])
+def test_ted_unusable_procedure_value_is_unpublished_without_lot_fallback(bad: str) -> None:
+    res = parse_ted(_ted_proc(f'"estimated-value-proc": {bad}, "estimated-value-lot": ["40"]'))
+    assert not res.issues
+    assert res.tenders[0].estimated_value is None
+
+
+def test_ted_procedure_currency_is_kept_and_lot_currency_is_the_fallback() -> None:
+    own = '"estimated-value-proc": "5", "estimated-value-cur-proc": "SEK"'
+    assert parse_ted(_ted_proc(own)).tenders[0].currency == "SEK"
+    lot_only = (
+        '"estimated-value-proc": "5", "estimated-value-lot": ["5"], '
+        '"estimated-value-cur-lot": ["SEK"]'
+    )
+    assert parse_ted(_ted_proc(lot_only)).tenders[0].currency == "SEK"
+
+
+def test_ted_disagreeing_procedure_and_lot_currencies_are_not_compared_as_eur() -> None:
+    fields = (
+        '"estimated-value-proc": "5", "estimated-value-cur-proc": "EUR", '
+        '"estimated-value-lot": ["5"], "estimated-value-cur-lot": ["SEK"]'
+    )
+    assert parse_ted(_ted_proc(fields)).tenders[0].currency == "EUR+SEK"
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        '"estimated-value-proc": ["5"]',
+        '"estimated-value-proc": "abc"',
+        '"estimated-value-proc": "5", "estimated-value-cur-proc": ["EUR"]',
+    ],
+)
+def test_ted_malformed_procedure_fields_are_reported(fields: str) -> None:
+    res = parse_ted(_ted_proc(fields))
+    assert not res.tenders and len(res.issues) == 1
+
+
+@pytest.mark.parametrize("zero", ['"0"', '"0.00"', "0"])
+def test_ted_zero_procedure_total_is_a_placeholder_not_a_value(zero: str) -> None:
+    alone = parse_ted(_ted_proc(f'"estimated-value-proc": {zero}'))
+    assert not alone.issues and alone.tenders[0].estimated_value is None
+    zero_lots = _ted_proc(f'"estimated-value-proc": {zero}, "estimated-value-lot": ["0"]')
+    assert parse_ted(zero_lots).tenders[0].estimated_value is None
+    real_lots = _ted_proc(
+        f'"estimated-value-proc": {zero}, "estimated-value-lot": ["0", "2500000"], '
+        '"estimated-value-cur-lot": ["EUR"]'
+    )
+    tender = parse_ted(real_lots).tenders[0]
+    assert tender.estimated_value == 2500000.0 and tender.currency == "EUR"
+
+
+def test_ted_non_numeric_procedure_value_names_the_field() -> None:
+    res = parse_ted(_ted_proc('"estimated-value-proc": "abc"'))
+    assert "estimated-value-proc" in res.issues[0].reason

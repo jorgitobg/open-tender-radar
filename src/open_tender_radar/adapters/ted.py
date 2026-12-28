@@ -59,6 +59,36 @@ def _list(notice: dict[str, Any], field: str) -> list[Any]:
     return cast("list[Any]", raw)
 
 
+def _value(notice: dict[str, Any]) -> tuple[float | None, str | None]:
+    """The procedure-level total when TED publishes one, otherwise the sum of the lots.
+
+    The two are never added. Lot fields are validated either way. An unusable procedure
+    total stays unpublished instead of falling back to the lots. A zero procedure total
+    is a placeholder TED uses for "no figure": the lots count only if their sum is positive.
+    """
+    lot_total = total_amount(_list(notice, "estimated-value-lot"))
+    lot_currency = _currency(notice)
+    total = cast("Any", notice.get("estimated-value-proc"))
+    if total is None:
+        return lot_total, lot_currency
+    if not isinstance(total, str | int | float):
+        raise ValueError("estimated-value-proc must be a number or numeric string")
+    raw = cast("Any", notice.get("estimated-value-cur-proc"))
+    if raw is not None and not isinstance(raw, str):
+        raise ValueError("estimated-value-cur-proc must be a string")
+    try:
+        amount = total_amount([total])
+    except ValueError:
+        raise ValueError("estimated-value-proc is not a number") from None
+    if amount == 0:
+        return lot_total or None, lot_currency
+    currency = raw.strip().upper() if raw else ""
+    if currency and lot_currency and currency != lot_currency:
+        # Conflicting declarations are kept visible so the value is never compared.
+        currency = "+".join(sorted({currency, *lot_currency.split("+")}))
+    return amount, currency or lot_currency
+
+
 def _parse_one(notice: dict[str, Any]) -> Tender:
     pub = notice["publication-number"]
     deadlines = [_date(d) for d in _list(notice, "deadline-receipt-tender-date-lot")]
@@ -71,14 +101,15 @@ def _parse_one(notice: dict[str, Any]) -> Tender:
     title = _title(notice)
     if not title:
         raise ValueError("missing title")
+    estimated_value, currency = _value(notice)
     return Tender(
         id=str(pub),
         source=Source.TED,
         title=title,
         buyer=_buyer(notice),
         cpv=frozenset(cast("list[str]", cpv)),
-        estimated_value=total_amount(_list(notice, "estimated-value-lot")),
-        currency=_currency(notice),
+        estimated_value=estimated_value,
+        currency=currency,
         deadline=min(deadlines) if deadlines else None,
         notice_type=notice_type or None,
     )
