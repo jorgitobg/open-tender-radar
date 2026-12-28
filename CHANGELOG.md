@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Fixed
+- NaN, infinite, negative or out-of-range estimated amounts from TED or PLACSP (and JSON booleans in TED) are treated as not published (`value` is `unknown`) instead of being compared with the profile limits; `NaN` used to pass as "within limits". One unusable TED lot value leaves the whole total unpublished. Fixture output is unchanged.
+
 ### Changed
 - Include and exclude keywords are matched accent-insensitively (NFKD, combining marks stripped, casefold) through one shared helper used by screening and filtering; `ñ` is kept distinct from `n`. Evidence text keeps the keyword as the profile wrote it. Before, a title 'Servicio de análisis de datos e informática' with keywords `analisis`/`informatica` gave `keywords: unknown`. Demo, text, Markdown and JSON output on the recorded fixtures are byte-identical to before: no verdict changes. Possible effect for existing profiles: an exclude keyword now also hits accent variants, which can turn a GO into NO_GO.
 - TED `estimated-value-cur-lot` is read into `Tender.currency`. A non-EUR currency, or lots declaring more than one currency (kept visible as e.g. `EUR+USD`, or `EUR+UNDECLARED` when one lot leaves it blank), makes the `value` criterion `unknown` ("value in XXX, not converted"); a notice without the field behaves as before. The recorded fixture gained that one public field (`EUR` for its only valued notice, added by hand); demo, text, Markdown and JSON output are byte-identical to before.

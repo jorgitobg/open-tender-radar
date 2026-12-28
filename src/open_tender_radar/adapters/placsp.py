@@ -6,6 +6,7 @@ import io
 import xml.etree.ElementTree as ET
 from datetime import date
 
+from open_tender_radar.adapters.amounts import total_amount
 from open_tender_radar.domain.models import ParseIssue, ParseResult, Source, Tender
 
 _ATOM = "{http://www.w3.org/2005/Atom}"
@@ -44,7 +45,7 @@ def _parse_entry(entry: ET.Element) -> Tender:
         title=title,
         buyer=buyer,
         cpv=cpv,
-        estimated_value=float(amount) if amount else None,
+        estimated_value=total_amount([amount] if amount else []),
         deadline=date.fromisoformat(deadline_raw[:10]) if deadline_raw else None,
         notice_type=status_code or None,
         currency=currency or None,
