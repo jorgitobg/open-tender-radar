@@ -180,3 +180,47 @@ def test_ted_mixed_currency_value_is_unknown_never_compared() -> None:
     value = next(c for c in ev.criteria if c.name == "value")
     assert value.outcome is Outcome.UNKNOWN
     assert value.evidence == "value in EUR+USD, not converted"
+
+
+@pytest.mark.parametrize(
+    ("body", "field"),
+    [
+        ("min_value: .nan", "min_value"),
+        ("max_value: .inf", "max_value"),
+        ("min_value: -.inf", "min_value"),
+        ("min_value: nan", "min_value"),
+        ("min_value: true", "min_value"),
+        ("max_value: -1", "max_value"),
+        ("max_value: abc", "max_value"),
+        ("min_value: [1]", "min_value"),
+        (f"max_value: 1{'0' * 400}", "max_value"),
+        ("min_days_to_deadline: true", "min_days_to_deadline"),
+        ("min_days_to_deadline: 7.5", "min_days_to_deadline"),
+        ("min_days_to_deadline: -1", "min_days_to_deadline"),
+        ("min_days_to_deadline: .inf", "min_days_to_deadline"),
+        ("min_days_to_deadline:", "min_days_to_deadline"),
+        ("min_value: 10\nmax_value: 5", "min_value"),
+    ],
+)
+def test_load_profile_rejects_bad_numbers(tmp_path: Path, body: str, field: str) -> None:
+    f = tmp_path / "p.yaml"
+    f.write_text(f"cpv_prefixes: ['72']\n{body}\n", encoding="utf-8")
+    with pytest.raises(ValueError, match=field):
+        load_profile(f)
+
+
+def test_load_profile_accepts_valid_number_forms(tmp_path: Path) -> None:
+    f = tmp_path / "p.yaml"
+    # PyYAML reads `1e6` as a string; it has always been accepted and must stay so.
+    f.write_text(
+        "cpv_prefixes: ['72']\nmin_value: 0\nmax_value: 1e6\nmin_days_to_deadline: 0\n",
+        encoding="utf-8",
+    )
+    p = load_profile(f)
+    assert (p.min_value, p.max_value, p.min_days_to_deadline) == (0.0, 1_000_000.0, 0)
+    f.write_text(
+        "cpv_prefixes: ['72']\nmin_value: 5\nmax_value: 5\nmin_days_to_deadline: 7.0\n",
+        encoding="utf-8",
+    )
+    p = load_profile(f)
+    assert (p.min_value, p.max_value, p.min_days_to_deadline) == (5.0, 5.0, 7)
