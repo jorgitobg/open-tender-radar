@@ -261,3 +261,33 @@ def test_zero_and_finite_values_are_kept() -> None:
 def test_ted_non_numeric_lot_value_is_reported_in_any_order(values: str) -> None:
     res = parse_ted(_ted_with_values(values))
     assert not res.tenders and len(res.issues) == 1
+
+
+_TED_ARRAY_FIELDS = (
+    "estimated-value-lot",
+    "classification-cpv",
+    "deadline-receipt-tender-date-lot",
+)
+
+
+@pytest.mark.parametrize("field", _TED_ARRAY_FIELDS)
+@pytest.mark.parametrize("bad", ['"72000000"', '{"500": 1}', '""', "{}", "0", "false"])
+def test_ted_non_list_array_field_is_reported_not_iterated(field: str, bad: str) -> None:
+    res = parse_ted(
+        '{"notices": [{"publication-number": "1-2026", "notice-title": {"eng": "x"},'
+        f' "{field}": {bad}}}]}}'
+    )
+    assert not res.tenders
+    assert res.issues[0].ref == "1-2026" and field in res.issues[0].reason
+
+
+@pytest.mark.parametrize("field", _TED_ARRAY_FIELDS)
+@pytest.mark.parametrize("empty", ["null", "[]"])
+def test_ted_null_or_empty_array_field_is_unpublished(field: str, empty: str) -> None:
+    res = parse_ted(
+        '{"notices": [{"publication-number": "1-2026", "notice-title": {"eng": "x"},'
+        f' "{field}": {empty}}}]}}'
+    )
+    t = res.tenders[0]
+    assert not res.issues
+    assert t.cpv == frozenset() and t.estimated_value is None and t.deadline is None
