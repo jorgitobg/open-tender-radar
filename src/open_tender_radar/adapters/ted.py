@@ -49,14 +49,25 @@ def _currency(notice: dict[str, Any]) -> str | None:
     return "+".join(sorted(codes)) or None
 
 
+def _list(notice: dict[str, Any], field: str) -> list[Any]:
+    """A field TED publishes as an array; absent or null is empty, any other type is an error."""
+    raw = cast("Any", notice.get(field))
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        raise ValueError(f"{field} must be a list")
+    return cast("list[Any]", raw)
+
+
 def _parse_one(notice: dict[str, Any]) -> Tender:
     pub = notice["publication-number"]
-    deadlines = [
-        _date(d) for d in cast("list[Any]", notice.get("deadline-receipt-tender-date-lot") or [])
-    ]
+    deadlines = [_date(d) for d in _list(notice, "deadline-receipt-tender-date-lot")]
     notice_type = notice.get("notice-type")
     if notice_type is not None and not isinstance(notice_type, str):
         raise ValueError("notice-type must be a string")
+    cpv = _list(notice, "classification-cpv")
+    if not all(isinstance(c, str) for c in cpv):
+        raise ValueError("classification-cpv must be a list of strings")
     title = _title(notice)
     if not title:
         raise ValueError("missing title")
@@ -65,8 +76,8 @@ def _parse_one(notice: dict[str, Any]) -> Tender:
         source=Source.TED,
         title=title,
         buyer=_buyer(notice),
-        cpv=frozenset(notice.get("classification-cpv") or []),
-        estimated_value=total_amount(cast("list[Any]", notice.get("estimated-value-lot") or [])),
+        cpv=frozenset(cast("list[str]", cpv)),
+        estimated_value=total_amount(_list(notice, "estimated-value-lot")),
         currency=_currency(notice),
         deadline=min(deadlines) if deadlines else None,
         notice_type=notice_type or None,
