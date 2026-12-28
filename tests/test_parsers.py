@@ -291,3 +291,13 @@ def test_ted_null_or_empty_array_field_is_unpublished(field: str, empty: str) ->
     t = res.tenders[0]
     assert not res.issues
     assert t.cpv == frozenset() and t.estimated_value is None and t.deadline is None
+
+
+@pytest.mark.parametrize("item", ["null", "1", "true", "{}"])
+def test_ted_non_string_cpv_item_is_reported(item: str) -> None:
+    res = parse_ted(
+        '{"notices": [{"publication-number": "1-2026", "notice-title": {"eng": "x"},'
+        f' "classification-cpv": [{item}]}}]}}'
+    )
+    assert not res.tenders
+    assert res.issues[0].ref == "1-2026" and "classification-cpv" in res.issues[0].reason

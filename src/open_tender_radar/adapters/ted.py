@@ -65,6 +65,9 @@ def _parse_one(notice: dict[str, Any]) -> Tender:
     notice_type = notice.get("notice-type")
     if notice_type is not None and not isinstance(notice_type, str):
         raise ValueError("notice-type must be a string")
+    cpv = _list(notice, "classification-cpv")
+    if not all(isinstance(c, str) for c in cpv):
+        raise ValueError("classification-cpv must be a list of strings")
     title = _title(notice)
     if not title:
         raise ValueError("missing title")
@@ -73,7 +76,7 @@ def _parse_one(notice: dict[str, Any]) -> Tender:
         source=Source.TED,
         title=title,
         buyer=_buyer(notice),
-        cpv=frozenset(_list(notice, "classification-cpv")),
+        cpv=frozenset(cast("list[str]", cpv)),
         estimated_value=total_amount(_list(notice, "estimated-value-lot")),
         currency=_currency(notice),
         deadline=min(deadlines) if deadlines else None,
