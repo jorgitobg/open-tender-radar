@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Added
+- Opt-in `fetch-ted` command: downloads TED notices by buyer country, CPV code and publication date into a file that `--ted` reads. https to the TED API only, no redirects, bounded in time, size and pages. Screening and the demo stay offline.
+
 ### Fixed
 - TED `estimated-value-proc` / `estimated-value-cur-proc` (the procedure-level total) are read. Before, a notice that published only that total was reported as "estimated value not published". The procedure total takes precedence over the sum of lots and is never added to it, so a notice carrying both can change value; conflicting currencies are not compared; a zero procedure total is ignored as a placeholder. Demo output on the recorded fixtures is unchanged.
 - A TED notice whose `estimated-value-lot`, `classification-cpv` or `deadline-receipt-tender-date-lot` is not a list (absent and null are still accepted) is reported as a parse issue. Before, a string or object was iterated: a value of `"500"` was read as 5 and a CPV string as single characters, with no issue. A non-text CPV item is now a parse issue too; `null` there used to abort the whole run. Fixture output is unchanged.

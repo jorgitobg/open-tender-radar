@@ -13,7 +13,8 @@ Public open data only. The profile in `examples/profile.yaml` is fictional.
 | PLACSP ATOM/CODICE streaming parser | done (offline, fixture-tested) |
 | CPV + keyword filter with reasons | done |
 | Explained GO / REVIEW / NO_GO | done |
-| Live fetch adapters | not implemented (you supply downloaded files) |
+| TED live fetch (`fetch-ted`, opt-in) | done (tested with a fake transport) |
+| PLACSP live fetch, scheduling | not implemented (you supply downloaded files) |
 | Screening compliance matrix + Markdown/JSON report | done (criteria columns only) |
 | Tender-document analysis, bid-compliance checks, MCP server | not implemented |
 
@@ -34,6 +35,21 @@ python -m open_tender_radar --profile examples/profile.yaml --ted ted.json --pla
 ```
 
 Profile numbers: `min_value` and `max_value` (EUR) are optional finite numbers of 0 or more, with `min_value` not above `max_value`; `min_days_to_deadline` is a whole number of 0 or more (default 7). Anything else is rejected on load.
+
+### Fetch TED notices (opt-in, uses the network)
+
+Only this command opens a connection, to the public TED Search API (no key). Everything else reads local files.
+
+```bash
+python -m open_tender_radar fetch-ted --country ESP --cpv 72000000 --since 2026-12-01 --out ted.json [--max-pages 4]
+python -m open_tender_radar --profile examples/profile.yaml --ted ted.json
+```
+
+- `--country` is the buyer's ISO alpha-3 code, `--cpv` an 8-digit code and `--since` the first publication date (`YYYY-MM-DD`); any other shape is rejected before a request is made. TED matches CPV hierarchically: `72000000` also returns more specific `72…` codes.
+- Up to `--max-pages` pages of 250 notices (default 4, at most 60). A warning says when the file holds fewer notices than TED reported; this command cannot retrieve notices beyond 60 pages.
+- https only, redirects refused, 30 s deadline per page request, 20 MiB per page. On any failure it exits 1 and leaves an existing `--out` file as it was (the file is replaced only after the new one is written).
+- Only the fields the parser reads, plus the publication date, are saved. There is no retry, and notices published while paging may shift between pages.
+- Last checked against the live API on 2026-12-29 (one page; multi-page fetching is covered by tests only).
 
 ## Demo output
 
