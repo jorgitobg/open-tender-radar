@@ -3,14 +3,24 @@
 from __future__ import annotations
 
 import argparse
+import os
 import re
+import stat
 import sys
+import tempfile
 from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
 
 from .adapters.ted import parse_ted
-from .adapters.ted_fetch import DEFAULT_PAGES, MAX_PAGES, FetchError, TedSource, Transport
+from .adapters.ted_fetch import (
+    DEFAULT_PAGES,
+    MAX_PAGES,
+    FetchError,
+    SearchResult,
+    TedSource,
+    Transport,
+)
 from .adapters.ted_http import UrllibTransport
 
 
@@ -21,6 +31,31 @@ def _since(text: str) -> date:
         return date.fromisoformat(text)
     except ValueError as exc:
         raise argparse.ArgumentTypeError(str(exc)) from None
+
+
+def _write(out: Path, payload: bytes) -> None:
+    """Replace ``out`` only once the new content is on disk; a failure leaves it as it was."""
+    if out.exists() and not out.is_file():  # a pipe or device cannot be replaced
+        out.write_bytes(payload)
+        return
+    target = out.resolve()
+    if target.exists():
+        mode = stat.S_IMODE(target.stat().st_mode)
+    else:
+        umask = os.umask(0)
+        os.umask(umask)
+        mode = 0o666 & ~umask
+    fd, name = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.", suffix=".tmp")
+    temp = Path(name)
+    try:
+        with open(fd, "wb") as handle:
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        temp.chmod(mode)
+        temp.replace(target)
+    finally:
+        temp.unlink(missing_ok=True)
 
 
 def main(argv: Sequence[str] | None = None, transport: Transport | None = None) -> int:
@@ -51,7 +86,7 @@ def main(argv: Sequence[str] | None = None, transport: Transport | None = None) 
         print(f"fetch-ted: {exc}", file=sys.stderr)
         return 1
     try:
-        a.out.write_bytes(found.payload)
+        _write(a.out, found.payload)
     except OSError as exc:
         print(f"fetch-ted: cannot write {a.out}: {exc.strerror}", file=sys.stderr)
         return 1
@@ -62,8 +97,18 @@ def main(argv: Sequence[str] | None = None, transport: Transport | None = None) 
         file=sys.stderr,
     )
     if found.truncated:
-        print(
-            "fetch-ted: page cap reached, more notices match; raise --max-pages or move --since",
-            file=sys.stderr,
-        )
+        count = len(parsed.tenders) + len(parsed.issues)
+        print(f"fetch-ted: {_incomplete(found, count, a.max_pages)}", file=sys.stderr)
     return 0
+
+
+def _incomplete(found: SearchResult, count: int, max_pages: int) -> str:
+    if not found.capped:
+        return f"TED reported {found.total} notices but returned {count}; the file is incomplete"
+    reached = f"page cap reached; the file holds {count} of {found.total or 'more'} notices"
+    if max_pages < MAX_PAGES:
+        return f"{reached}; raise --max-pages (at most {MAX_PAGES}) to fetch more"
+    return (
+        f"{reached}; this command cannot fetch the rest "
+        "(a later --since narrows the search, it does not retrieve them)"
+    )

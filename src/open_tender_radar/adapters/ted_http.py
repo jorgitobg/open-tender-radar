@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import http.client
-import time
+import queue
+import threading
 import urllib.error
 import urllib.request
-from collections.abc import Callable
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -30,12 +30,10 @@ class UrllibTransport:
         *handlers: urllib.request.BaseHandler,
         timeout: float = TIMEOUT_SECONDS,
         max_bytes: int = MAX_BYTES,
-        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._opener = urllib.request.build_opener(_NoRedirect, *handlers)
         self._timeout = timeout
         self._max_bytes = max_bytes
-        self._clock = clock
 
     def post(self, url: str, body: bytes) -> bytes:
         parts = urlsplit(url)
@@ -46,20 +44,40 @@ class UrllibTransport:
             data=body,
             headers={"Content-Type": "application/json", "Accept": "application/json"},
         )
-        # The socket timeout bounds each read; the deadline bounds a response that trickles.
-        deadline = self._clock() + self._timeout
+        # A socket timeout only bounds one read, so a trickle (headers, chunk framing, error
+        # body) could last for ever. The caller waits on a worker for the whole request instead.
+        abandoned = threading.Event()
+        outcome: queue.Queue[bytes | BaseException] = queue.Queue()
+
+        def work() -> None:
+            try:
+                outcome.put(self._exchange(request, abandoned))
+            except BaseException as exc:  # noqa: BLE001 - re-raised by the caller
+                outcome.put(exc)
+
+        threading.Thread(target=work, daemon=True).start()
+        try:
+            result = outcome.get(timeout=self._timeout)
+        except queue.Empty:
+            raise FetchError("TED request timed out") from None
+        finally:
+            abandoned.set()
+        if isinstance(result, BaseException):
+            raise result
+        return result
+
+    def _exchange(self, request: urllib.request.Request, abandoned: threading.Event) -> bytes:
         received = bytearray()
         try:
             with self._opener.open(request, timeout=self._timeout) as response:
-                while chunk := response.read1(65536):
+                while not abandoned.is_set() and (chunk := response.read1(65536)):
                     received += chunk
                     if len(received) > self._max_bytes:
                         raise FetchError(f"TED response larger than {self._max_bytes} bytes")
-                    if self._clock() > deadline:
-                        raise FetchError("TED response timed out")
         except urllib.error.HTTPError as exc:
             raise FetchError(f"TED answered HTTP {exc.code}{_detail(exc)}") from None
-        except (OSError, http.client.HTTPException) as exc:
+        except (OSError, http.client.HTTPException, ValueError) as exc:
+            # ValueError: urllib raises it for a malformed redirect Location.
             reason = exc.reason if isinstance(exc, urllib.error.URLError) else exc
             raise FetchError(f"could not reach TED: {reason}") from None
         return bytes(received)

@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+import contextlib
+import http.client
 import io
+import socket
+import threading
+import time
 import urllib.request
 from email.message import Message
 from typing import Any
@@ -84,8 +89,62 @@ def test_response_size_is_capped() -> None:
         UrllibTransport(FakeHTTPS(body=b"x" * 11), max_bytes=10).post(SEARCH_URL, b"")
 
 
-def test_a_slow_response_hits_the_total_deadline() -> None:
-    ticks = iter([0.0, 100.0])
-    transport = UrllibTransport(FakeHTTPS(body=b"x"), timeout=5, clock=lambda: next(ticks))
-    with pytest.raises(FetchError, match="timed out"):
-        transport.post(SEARCH_URL, b"")
+class Loopback(urllib.request.HTTPSHandler):
+    """Sends the request in clear to a local server, keeping http.client's real parsing."""
+
+    def __init__(self, port: int) -> None:
+        super().__init__()
+        self.port = port
+
+    def https_open(  # pyright: ignore[reportIncompatibleMethodOverride]
+        self, req: urllib.request.Request
+    ) -> http.client.HTTPResponse:
+        def connect(host: str, **kwargs: Any) -> http.client.HTTPConnection:
+            return http.client.HTTPConnection("127.0.0.1", self.port, **kwargs)
+
+        return self.do_open(connect, req)
+
+
+OK = b"HTTP/1.1 200 OK\r\n"
+
+
+@pytest.mark.parametrize(
+    "head",
+    [
+        OK + b"X-Slow: ",
+        OK + b"Transfer-Encoding: chunked\r\n\r\n1;",
+        OK + b"Transfer-Encoding: chunked\r\n\r\n0\r\nX-Trailer: ",
+        b"HTTP/1.1 500 No\r\nContent-Length: 300\r\n\r\n",
+    ],
+    ids=["headers", "chunk-size", "trailer", "error-body"],
+)
+def test_the_deadline_covers_a_trickled_response(head: bytes) -> None:
+    stop = threading.Event()
+    with socket.create_server(("127.0.0.1", 0)) as server:
+
+        def serve() -> None:
+            connection, _ = server.accept()
+            with connection, contextlib.suppress(OSError):
+                connection.recv(65536)
+                connection.sendall(head)
+                for _ in range(30):
+                    if stop.wait(0.1):
+                        break
+                    connection.sendall(b"a")
+
+        thread = threading.Thread(target=serve, daemon=True)
+        thread.start()
+        transport = UrllibTransport(Loopback(server.getsockname()[1]), timeout=0.5)
+        started = time.monotonic()
+        try:
+            with pytest.raises(FetchError, match=r"timed out|HTTP 500"):
+                transport.post(SEARCH_URL, b"{}")
+            assert time.monotonic() - started < 1.5
+        finally:
+            stop.set()
+            thread.join(5)
+
+
+def test_a_malformed_redirect_is_a_fetch_error() -> None:
+    with pytest.raises(FetchError):
+        UrllibTransport(FakeHTTPS(302, location="http://[")).post(SEARCH_URL, b"{}")

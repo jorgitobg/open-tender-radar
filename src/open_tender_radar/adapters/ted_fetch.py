@@ -44,7 +44,9 @@ class Transport(Protocol):
 @dataclass(frozen=True, slots=True)
 class SearchResult:
     payload: bytes  # {"notices": [...]}, readable by parse_ted
-    truncated: bool  # the page cap was reached with more notices available
+    truncated: bool  # more notices matched than the payload holds
+    capped: bool = False  # ... because the page cap was reached
+    total: int | None = None  # TED's totalNoticeCount, when it sent an integer
 
 
 @dataclass(frozen=True)
@@ -94,23 +96,24 @@ class TedSource:
 
     def search(self) -> SearchResult:
         notices: list[Any] = []
-        truncated = False
+        more = False
+        total: int | None = None
         for number in range(1, self.max_pages + 1):
-            page, total = self._page(number)
+            page, reported = self._page(number)
+            total = reported if isinstance(reported, int) else None
             notices.extend(
                 {k: v for k, v in cast("dict[str, Any]", n).items() if k in FIELDS}
                 if isinstance(n, dict)
                 else n  # parse_ted reports it as an issue
                 for n in page
             )
-            truncated = len(page) >= self.page_size and (
-                not isinstance(total, int) or len(notices) < total
-            )
-            if not truncated:
+            more = len(page) >= self.page_size and (total is None or len(notices) < total)
+            if not more:
                 break
         payload = json.dumps({"notices": notices}, ensure_ascii=False, indent=1)
         # "replace": a lone surrogate escape in the response must not abort the write.
-        return SearchResult(payload.encode("utf-8", "replace"), truncated)
+        short = total is not None and len(notices) < total
+        return SearchResult(payload.encode("utf-8", "replace"), more or short, more, total)
 
     def fetch(self) -> ParseResult:
         return parse_ted(self.search().payload)

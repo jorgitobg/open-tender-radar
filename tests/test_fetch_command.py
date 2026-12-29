@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import socket
 import subprocess
 import sys
@@ -110,3 +111,56 @@ def test_demo_stays_offline(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(socket, "socket", refuse)
     monkeypatch.setattr(socket, "getaddrinfo", refuse)
     assert demo() == 0
+
+
+@pytest.mark.parametrize("error", [OSError(28, "No space left on device"), KeyboardInterrupt()])
+def test_a_failed_write_keeps_the_previous_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: BaseException
+) -> None:
+    out = tmp_path / "ted.json"
+    out.write_text("previous")
+
+    def fail(fd: int) -> None:
+        raise error
+
+    monkeypatch.setattr(os, "fsync", fail)
+    args = [*ARGS, "--out", str(out)]
+    if isinstance(error, OSError):
+        assert main(args, Fake(json.dumps(PAGE).encode())) == 1
+    else:
+        with pytest.raises(KeyboardInterrupt):
+            main(args, Fake(json.dumps(PAGE).encode()))
+    assert out.read_text() == "previous"
+    assert list(tmp_path.iterdir()) == [out]
+
+
+def test_replacing_keeps_the_mode_and_a_symlink(tmp_path: Path) -> None:
+    real = tmp_path / "real.json"
+    real.write_text("previous")
+    real.chmod(0o640)
+    link = tmp_path / "ted.json"
+    link.symlink_to(real)
+    assert main([*ARGS, "--out", str(link)], Fake(json.dumps(PAGE).encode())) == 0
+    assert link.is_symlink()
+    assert real.stat().st_mode & 0o777 == 0o640
+    assert parse_ted(real.read_bytes()).tenders
+
+
+def test_a_short_page_with_more_reported_is_warned(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    page = {**PAGE, "totalNoticeCount": 9}
+    assert main([*ARGS, "--out", str(tmp_path / "t.json")], Fake(json.dumps(page).encode())) == 0
+    assert "reported 9 notices but returned 1" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(("pages", "advice"), [(1, "raise --max-pages"), (60, "cannot fetch")])
+def test_page_cap_advice_is_possible(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], pages: int, advice: str
+) -> None:
+    page = {"notices": PAGE["notices"] * 250, "totalNoticeCount": 20000}
+    args = [*ARGS, "--out", str(tmp_path / "t.json"), "--max-pages", str(pages)]
+    assert main(args, Fake(json.dumps(page).encode())) == 0
+    err = capsys.readouterr().err
+    assert advice in err
+    assert ("raise --max-pages" in err) == (pages < 60)

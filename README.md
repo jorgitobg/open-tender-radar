@@ -46,8 +46,8 @@ python -m open_tender_radar --profile examples/profile.yaml --ted ted.json
 ```
 
 - `--country` is the buyer's ISO alpha-3 code, `--cpv` an 8-digit code and `--since` the first publication date (`YYYY-MM-DD`); any other shape is rejected before a request is made. TED matches CPV hierarchically: `72000000` also returns more specific `72…` codes.
-- Up to `--max-pages` pages of 250 notices (default 4, at most 60). A warning says when the cap was reached with more notices left.
-- https only, redirects refused, 30 s timeout, 20 MiB per page. On any failure it exits 1 and does not write the file.
+- Up to `--max-pages` pages of 250 notices (default 4, at most 60). A warning says when the file holds fewer notices than TED reported; this command cannot retrieve notices beyond 60 pages.
+- https only, redirects refused, 30 s deadline per page request, 20 MiB per page. On any failure it exits 1 and leaves an existing `--out` file as it was (the file is replaced only after the new one is written).
 - Only the fields the parser reads, plus the publication date, are saved. There is no retry, and notices published while paging may shift between pages.
 - Last checked against the live API on 2026-12-29 (one page; multi-page fetching is covered by tests only).
 
