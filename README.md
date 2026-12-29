@@ -111,7 +111,7 @@ Profile numbers: `min_value` and `max_value` (EUR) are optional finite numbers o
 
 ## Notice links
 
-Text, JSON (`url`, or `null`) and Markdown output link each tender to its official notice. TED links are built from a well-formed publication number; PLACSP links are the entry's own atom link, kept only if it is `https` on `contrataciondelestado.es` or `contrataciondelsectorpublico.gob.es`, with no user info or port, and points past the site root. Otherwise there is no link. Links are not fetched or checked. The recorded PLACSP fixture links were trimmed to the site root, so the demo shows TED links only.
+Text, JSON (`url`, or `null`) and Markdown output link each tender to its official notice. TED links are built from a well-formed publication number; PLACSP links are the entry's own atom link, kept only if it is `https` on `contrataciondelestado.es` or `contrataciondelsectorpublico.gob.es`, with no user info or port, and is more than the bare site root. Otherwise there is no link. Line breaks and Markdown link syntax in feed text are neutralised in the text and Markdown reports. Links are not fetched or checked. The recorded PLACSP fixture links were trimmed to the site root, so the demo shows TED links only.
 
 ## Reports: compliance matrix (Markdown / JSON)
 

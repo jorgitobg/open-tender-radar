@@ -17,8 +17,16 @@ from .domain.models import Evaluation, Verdict
 CRITERIA = ("cpv", "value", "deadline", "keywords", "status")
 
 
+def one_line(text: str) -> str:
+    """Feed text is untrusted: no line break of any kind may start a new report line."""
+    return " ".join(text.splitlines())
+
+
 def _esc(text: str) -> str:
-    return text.replace("|", "\\|").replace("\n", " ")
+    escaped = one_line(text).replace("\\", "\\\\")
+    for char in "|[]<>":
+        escaped = escaped.replace(char, "\\" + char)
+    return escaped
 
 
 def to_dict(evals: Sequence[Evaluation], total: int, issues: int) -> dict[str, Any]:
