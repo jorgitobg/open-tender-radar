@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from open_tender_radar.cli import main, triage
+from open_tender_radar.cli import main, render, triage
 from open_tender_radar.domain.models import Criterion, Evaluation, Outcome, Source, Tender, Verdict
 from open_tender_radar.report import render_json, render_markdown, to_dict
 
@@ -75,3 +75,25 @@ def test_pipes_are_escaped_and_missing_criteria_dash() -> None:
     md = render_markdown([e], 1, 0)
     assert "TED:a\\|b" in md and "| PASS | - | - | - |" in md and "ok \\| fine" in md
     assert json.loads(render_json([e], 1, 0))["tenders"][0]["id"] == "a|b"
+
+
+_URL = "https://ted.europa.eu/en/notice/-/detail/1-2026"
+
+
+def _evaluation(url: str | None) -> Evaluation:
+    t = Tender("1-2026", Source.TED, "t", "b", frozenset(), None, None, url=url)
+    return Evaluation(t, Verdict.REVIEW, (Criterion("cpv", Outcome.PASS, "ok"),))
+
+
+def test_every_output_carries_the_notice_link() -> None:
+    evals = [_evaluation(_URL)]
+    assert f"\n    notice  {_URL}\n" in render(evals, issues=0, total=1) + "\n"
+    assert f"\nNotice: <{_URL}>\n" in render_markdown(evals, 1, 0)
+    assert json.loads(render_json(evals, 1, 0))["tenders"][0]["url"] == _URL
+
+
+def test_missing_link_is_null_in_json_and_omitted_elsewhere() -> None:
+    evals = [_evaluation(None)]
+    assert "notice" not in render(evals, issues=0, total=1)
+    assert "Notice:" not in render_markdown(evals, 1, 0)
+    assert json.loads(render_json(evals, 1, 0))["tenders"][0]["url"] is None

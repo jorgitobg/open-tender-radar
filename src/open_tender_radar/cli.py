@@ -30,6 +30,8 @@ def render(evals: Sequence[Evaluation], issues: int, total: int) -> str:
     for e in evals:
         t = e.tender
         lines.append(f"[{e.verdict}] {t.source}:{t.id} | {t.buyer[:50]} | {t.title[:80]}")
+        if t.url:
+            lines.append(f"    notice  {t.url}")
         lines.extend(f"    {c.outcome.value:<7} {c.name:<9} {c.evidence}" for c in e.criteria)
     return "\n".join(lines)
 

@@ -73,36 +73,45 @@ Profile numbers: `min_value` and `max_value` (EUR) are optional finite numbers o
     unknown keywords  no profile keyword in title
     unknown status    folder status EV not classified
 [NO_GO] TED:674346-2026 | IZFE - Sociedad Foral de Servicios Informáticos -  | España – Paquetes de software y sistemas de información – Suministro de Licencia
+    notice  https://ted.europa.eu/en/notice/-/detail/674346-2026
     pass    cpv       CPV 48000000, 72267000 within profile
     unknown value     estimated value not published
     fail    deadline  -5 days left, need at least 7
     pass    keywords  keywords: software
     pass    status    cn-standard: open contract notice
 [NO_GO] TED:674551-2026 | Presidencia de Turisme Comunitat Valenciana | España – Servicios de gestión de instalaciones para el mantenimiento de sistemas
+    notice  https://ted.europa.eu/en/notice/-/detail/674551-2026
     pass    cpv       CPV 48000000, 72514300 within profile
     unknown value     estimated value not published
     fail    deadline  0 days left, need at least 7
     pass    keywords  keywords: datos
     pass    status    cn-standard: open contract notice
 [NO_GO] TED:674568-2026 | Alcaldía del Ayuntamiento de Gijón | España – Sistemas y servidores de información – Suministro de dos servidores en 
+    notice  https://ted.europa.eu/en/notice/-/detail/674568-2026
     pass    cpv       CPV 48800000, 72000000 within profile
     unknown value     estimated value not published
     unknown deadline  no submission deadline published
     pass    keywords  keywords: datos
     fail    status    can-standard: contract award notice, already awarded
 [NO_GO] TED:674630-2026 | Rectorado de la Universidad Autónoma de Madrid | España – Mantenimiento y reparación de equipos de redes de datos – Servicio de m
+    notice  https://ted.europa.eu/en/notice/-/detail/674630-2026
     pass    cpv       CPV 72222300 within profile
     fail    value     4,555,282 EUR above maximum 1,000,000
     fail    deadline  -5 days left, need at least 7
     pass    keywords  keywords: datos
     pass    status    cn-standard: open contract notice
 [NO_GO] TED:674694-2026 | Gerencia de la Empresa Mancomunada del Aljarafe, S | España – Servicios relacionados con bases de datos – Servicio de administración 
+    notice  https://ted.europa.eu/en/notice/-/detail/674694-2026
     pass    cpv       CPV 72320000 within profile
     unknown value     estimated value not published
     unknown deadline  no submission deadline published
     pass    keywords  keywords: datos
     fail    status    can-standard: contract award notice, already awarded
 ```
+
+## Notice links
+
+Text, JSON (`url`, or `null`) and Markdown output link each tender to its official notice. TED links are built from a well-formed publication number; PLACSP links are the entry's own atom link, kept only if it is `https` on `contrataciondelestado.es` or `contrataciondelsectorpublico.gob.es`, with no user info or port, and points past the site root. Otherwise there is no link. Links are not fetched or checked. The recorded PLACSP fixture links were trimmed to the site root, so the demo shows TED links only.
 
 ## Reports: compliance matrix (Markdown / JSON)
 

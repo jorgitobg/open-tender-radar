@@ -35,6 +35,7 @@ def to_dict(evals: Sequence[Evaluation], total: int, issues: int) -> dict[str, A
                 "source": e.tender.source.value,
                 "title": e.tender.title,
                 "buyer": e.tender.buyer,
+                "url": e.tender.url,
                 "verdict": e.verdict.value,
                 "criteria": {
                     c.name: {"outcome": c.outcome.value, "evidence": c.evidence} for c in e.criteria
@@ -74,6 +75,8 @@ def render_markdown(evals: Sequence[Evaluation], total: int, issues: int) -> str
         lines.append("")
         lines.append(f"Buyer: {_esc(t.buyer)}")
         lines.append("")
+        if t.url:
+            lines += [f"Notice: <{t.url}>", ""]
         lines.extend(f"- **{c.name}** ({c.outcome.value}): {_esc(c.evidence)}" for c in e.criteria)
         lines.append("")
     return "\n".join(lines).rstrip() + "\n"
