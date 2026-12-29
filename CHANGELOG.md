@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Added
+- `Tender.url`: screened tenders link to the official notice in text (`notice` line), JSON (`url`, `null` when unavailable) and Markdown (`Notice:` line). TED links are built from a validated publication number; PLACSP links come from the entry's atom link and are kept only for `https` pages on the official hosts. Verdicts are unchanged. The trimmed PLACSP fixture links point to the site root, so they yield no link.
+
 ### Fixed
 - TED `estimated-value-proc` / `estimated-value-cur-proc` (the procedure-level total) are read. Before, a notice that published only that total was reported as "estimated value not published". The procedure total takes precedence over the sum of lots and is never added to it, so a notice carrying both can change value; conflicting currencies are not compared; a zero procedure total is ignored as a placeholder. Demo output on the recorded fixtures is unchanged.
 - A TED notice whose `estimated-value-lot`, `classification-cpv` or `deadline-receipt-tender-date-lot` is not a list (absent and null are still accepted) is reported as a parse issue. Before, a string or object was iterated: a value of `"500"` was read as 5 and a CPV string as single characters, with no issue. A non-text CPV item is now a parse issue too; `null` there used to abort the whole run. Fixture output is unchanged.

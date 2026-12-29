@@ -7,6 +7,7 @@ from datetime import date
 from typing import Any, cast
 
 from open_tender_radar.adapters.amounts import total_amount
+from open_tender_radar.adapters.links import ted_url
 from open_tender_radar.domain.models import ParseIssue, ParseResult, Source, Tender
 
 
@@ -112,6 +113,7 @@ def _parse_one(notice: dict[str, Any]) -> Tender:
         currency=currency,
         deadline=min(deadlines) if deadlines else None,
         notice_type=notice_type or None,
+        url=ted_url(str(pub)),
     )
 
 
