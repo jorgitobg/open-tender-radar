@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import json
+import sys
 from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
@@ -40,6 +42,15 @@ def render(evals: Sequence[Evaluation], issues: int, total: int) -> str:
     return "\n".join(lines)
 
 
+def _encodable(text: str, encoding: str) -> str:
+    """Spell what the stream cannot encode as ``\\uXXXX``, which also stays valid JSON."""
+    try:
+        text.encode(encoding)
+        return text
+    except UnicodeEncodeError:
+        return "".join(c if c.encode(encoding, "ignore") else json.dumps(c)[1:-1] for c in text)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="open-tender-radar")
     p.add_argument("--profile", type=Path, required=True)
@@ -63,7 +74,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if a.out is not None:
         a.out.write_text(text, encoding="utf-8")
     else:
-        print(text, end="")
+        print(_encodable(text, sys.stdout.encoding or "utf-8"), end="")
     return 0
 
 

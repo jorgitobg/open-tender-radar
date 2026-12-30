@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import io
 import json
+import sys
 import unicodedata
 from pathlib import Path
 
 import pytest
 
+from open_tender_radar.adapters.ted import parse_ted
 from open_tender_radar.cli import main
+from open_tender_radar.sanitize import markdown
 
 PROFILE = Path(__file__).parent.parent / "examples" / "profile.yaml"
 NUMBER = "1-2026"
@@ -105,3 +109,75 @@ def test_lone_surrogate_does_not_abort_printing(
     assert main([*args, "--today", "2026-11-04"]) == 0
     out = capfd.readouterr().out
     assert "| ab\n" in out and "Servicio normal" in out
+
+
+@pytest.mark.parametrize(
+    "address", ["x@_evil.example.com", "x@_.evil.com", "x@.evil.com", "x@*evil.example.com"]
+)
+def test_email_is_split_even_when_the_domain_gets_escaped(address: str) -> None:
+    assert "x<!-- -->@" in markdown(address)
+
+
+@pytest.mark.parametrize(
+    ("title", "shown"),
+    [("Lote #", r"Lote \#"), ("Lote ###", r"Lote \###"), ("#", r"\#"), ("C#", "C#")],
+)
+def test_heading_keeps_trailing_hashes(tmp_path: Path, title: str, shown: str) -> None:
+    assert f"TED:{NUMBER} - {shown}\n" in _report(tmp_path, "markdown", title)
+
+
+def _deep() -> list[object]:
+    value: list[object] = []
+    for _ in range(200_000):
+        value = [value]
+    return value
+
+
+@pytest.mark.parametrize("field", ["notice-title", "buyer-name", "publication-number"])
+def test_deeply_nested_field_is_an_issue_for_that_notice_only(
+    monkeypatch: pytest.MonkeyPatch, field: str
+) -> None:
+    good: dict[str, object] = {"publication-number": "2-2026", "notice-title": {"spa": "ok"}}
+    nested: dict[str, object] = {
+        "notice-title": {"spa": _deep()},
+        "buyer-name": {"spa": [_deep()]},
+        "publication-number": _deep(),
+    }
+    bad = {**good, "publication-number": "1-2026", field: nested[field]}
+    # Built in memory: how deep json.loads itself can go differs between Python versions.
+
+    def loads(_: bytes) -> dict[str, object]:
+        return {"notices": [bad, good]}
+
+    monkeypatch.setattr(json, "loads", loads)
+
+    result = parse_ted(b"")
+
+    assert [t.id for t in result.tenders] == ["2-2026"]
+    assert len(result.issues) == 1
+
+
+@pytest.mark.parametrize("depth", [60_000, 1_000_000])
+def test_very_deep_input_never_raises(depth: int) -> None:
+    nest = "[" * depth + "]" * depth
+    result = parse_ted(f'{{"notices": [{{"notice-title": {{"spa": {nest}}}}}]}}')
+    assert not result.tenders and len(result.issues) == 1
+
+
+@pytest.mark.parametrize("fmt", ["text", "markdown", "json"])
+def test_unencodable_character_does_not_abort_stdout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fmt: str
+) -> None:
+    title = "Año → 😀"
+    _report(tmp_path, "text", title)
+    raw = io.BytesIO()
+    monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(raw, encoding="cp1252", newline="\n"))
+    args = ["--profile", str(PROFILE), "--ted", str(tmp_path / "ted.json")]
+
+    assert main([*args, "--today", "2026-11-04", "--format", fmt]) == 0
+    sys.stdout.flush()
+
+    out = raw.getvalue().decode("cp1252")
+    assert r"Año \u2192 \ud83d\ude00" in out and "2-2026" in out
+    if fmt == "json":
+        assert title in [t["title"] for t in json.loads(out)["tenders"]]

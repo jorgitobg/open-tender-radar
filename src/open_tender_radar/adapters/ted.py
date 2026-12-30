@@ -124,18 +124,20 @@ def parse_ted(payload: bytes | str) -> ParseResult:
         notices = data["notices"]
         if not isinstance(notices, list):
             raise TypeError("notices must be a list")
-    except (ValueError, KeyError, TypeError) as exc:
+    except (ValueError, KeyError, TypeError, RecursionError) as exc:
         return ParseResult((), (ParseIssue(Source.TED, "<response>", f"unreadable: {exc}"),))
     tenders: list[Tender] = []
     issues: list[ParseIssue] = []
     for i, notice in enumerate(cast("list[Any]", notices)):
         try:
             tenders.append(_parse_one(notice))
-        except (KeyError, ValueError, TypeError, AttributeError) as exc:
-            ref = (
-                str(cast("dict[str, Any]", notice).get("publication-number", f"#{i}"))
+        except (KeyError, ValueError, TypeError, AttributeError, RecursionError) as exc:
+            number = (
+                cast("dict[str, Any]", notice).get("publication-number")
                 if isinstance(notice, dict)
-                else f"#{i}"
+                else None
             )
+            # Never str() a container here: a deeply nested one would raise again.
+            ref = str(number) if isinstance(number, str | int) else f"#{i}"
             issues.append(ParseIssue(Source.TED, ref, str(exc)))
     return ParseResult(tuple(tenders), tuple(issues))

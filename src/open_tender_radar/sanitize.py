@@ -25,5 +25,7 @@ def markdown(text: str) -> str:
     # GFM also links bare URLs, www. hosts and e-mail addresses.
     escaped = escaped.replace("://", "\\://")
     escaped = re.sub(r"(?i)(www)\.", r"\1\\.", escaped)
+    # A final run of "#" would be eaten as the closing sequence of a heading.
+    escaped = re.sub(r"(?<![^ ])#(?=#*\s*$)", r"\\#", escaped)
     # GFM finds e-mail addresses after unescaping, so "\@" is not enough: split with a comment.
-    return re.sub(r"(?<=[\w.+-])@(?=[\w-])", "<!-- -->@", escaped)
+    return re.sub(r"(?<=[\w.+-])@", "<!-- -->@", escaped)
