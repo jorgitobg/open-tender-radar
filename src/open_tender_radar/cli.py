@@ -13,7 +13,8 @@ from .domain.evaluation import evaluate
 from .domain.filtering import filter_tenders
 from .domain.models import Evaluation, ParseResult, Profile, Verdict
 from .profile import load_profile
-from .report import one_line, render_json, render_markdown
+from .report import render_json, render_markdown
+from .sanitize import clean
 
 _ORDER = {Verdict.GO: 0, Verdict.REVIEW: 1, Verdict.NO_GO: 2}
 
@@ -29,12 +30,12 @@ def render(evals: Sequence[Evaluation], issues: int, total: int) -> str:
     lines = [f"{total} tenders parsed, {len(evals)} match the profile, {issues} skipped", ""]
     for e in evals:
         t = e.tender
-        ident, buyer, title = one_line(t.id), one_line(t.buyer), one_line(t.title)
+        ident, buyer, title = clean(t.id), clean(t.buyer), clean(t.title)
         lines.append(f"[{e.verdict}] {t.source}:{ident} | {buyer[:50]} | {title[:80]}")
         if t.url:
             lines.append(f"    notice  {t.url}")
         lines.extend(
-            f"    {c.outcome.value:<7} {c.name:<9} {one_line(c.evidence)}" for c in e.criteria
+            f"    {c.outcome.value:<7} {c.name:<9} {clean(c.evidence)}" for c in e.criteria
         )
     return "\n".join(lines)
 
