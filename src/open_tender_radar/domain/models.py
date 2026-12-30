@@ -25,6 +25,8 @@ class Tender:
     notice_type: str | None = None
     # ISO 4217 code declared by the source for estimated_value; None = not declared (unknown)
     currency: str | None = None
+    # Official notice page (https, official host only); None = no trustworthy link
+    url: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

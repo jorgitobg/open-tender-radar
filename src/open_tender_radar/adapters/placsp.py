@@ -7,6 +7,7 @@ import xml.etree.ElementTree as ET
 from datetime import date
 
 from open_tender_radar.adapters.amounts import total_amount
+from open_tender_radar.adapters.links import placsp_url
 from open_tender_radar.domain.models import ParseIssue, ParseResult, Source, Tender
 
 _ATOM = "{http://www.w3.org/2005/Atom}"
@@ -18,6 +19,16 @@ _EXT_BASIC = "{urn:dgpe:names:draft:codice-place-ext:schema:xsd:CommonBasicCompo
 
 def _text(el: ET.Element | None) -> str:
     return (el.text or "").strip() if el is not None else ""
+
+
+def _url(entry: ET.Element) -> str | None:
+    """The entry's own alternate link (atom: a link without rel is alternate)."""
+    for link in entry.findall(f"{_ATOM}link"):
+        if link.get("rel", "alternate") == "alternate":
+            url = placsp_url(link.get("href", ""))
+            if url:
+                return url
+    return None
 
 
 def _parse_entry(entry: ET.Element) -> Tender:
@@ -49,6 +60,7 @@ def _parse_entry(entry: ET.Element) -> Tender:
         deadline=date.fromisoformat(deadline_raw[:10]) if deadline_raw else None,
         notice_type=status_code or None,
         currency=currency or None,
+        url=_url(entry),
     )
 
 

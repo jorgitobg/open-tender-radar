@@ -13,12 +13,9 @@ from collections.abc import Sequence
 from typing import Any
 
 from .domain.models import Evaluation, Verdict
+from .sanitize import clean, markdown
 
 CRITERIA = ("cpv", "value", "deadline", "keywords", "status")
-
-
-def _esc(text: str) -> str:
-    return text.replace("|", "\\|").replace("\n", " ")
 
 
 def to_dict(evals: Sequence[Evaluation], total: int, issues: int) -> dict[str, Any]:
@@ -31,13 +28,15 @@ def to_dict(evals: Sequence[Evaluation], total: int, issues: int) -> dict[str, A
         },
         "tenders": [
             {
-                "id": e.tender.id,
+                "id": clean(e.tender.id),
                 "source": e.tender.source.value,
-                "title": e.tender.title,
-                "buyer": e.tender.buyer,
+                "title": clean(e.tender.title),
+                "buyer": clean(e.tender.buyer),
+                "url": e.tender.url,
                 "verdict": e.verdict.value,
                 "criteria": {
-                    c.name: {"outcome": c.outcome.value, "evidence": c.evidence} for c in e.criteria
+                    c.name: {"outcome": c.outcome.value, "evidence": clean(c.evidence)}
+                    for c in e.criteria
                 },
             }
             for e in evals
@@ -66,14 +65,20 @@ def render_markdown(evals: Sequence[Evaluation], total: int, issues: int) -> str
     for e in evals:
         by_name = {c.name: c.outcome.value.upper() for c in e.criteria}
         cells = " | ".join(by_name.get(n, "-") for n in CRITERIA)
-        lines.append(f"| {e.tender.source}:{_esc(e.tender.id)} | {e.verdict} | {cells} |")
+        lines.append(f"| {e.tender.source}:{markdown(e.tender.id)} | {e.verdict} | {cells} |")
     lines += ["", "## Evidence", ""]
     for e in evals:
         t = e.tender
-        lines.append(f"### [{e.verdict}] {t.source}:{_esc(t.id)} - {_esc(t.title[:100])}")
+        lines.append(
+            f"### [{e.verdict}] {t.source}:{markdown(t.id)} - {markdown(clean(t.title)[:100])}"
+        )
         lines.append("")
-        lines.append(f"Buyer: {_esc(t.buyer)}")
+        lines.append(f"Buyer: {markdown(t.buyer)}")
         lines.append("")
-        lines.extend(f"- **{c.name}** ({c.outcome.value}): {_esc(c.evidence)}" for c in e.criteria)
+        if t.url:
+            lines += [f"Notice: <{t.url}>", ""]
+        lines.extend(
+            f"- **{c.name}** ({c.outcome.value}): {markdown(c.evidence)}" for c in e.criteria
+        )
         lines.append("")
     return "\n".join(lines).rstrip() + "\n"

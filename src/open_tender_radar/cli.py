@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import json
+import sys
 from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
@@ -14,6 +16,7 @@ from .domain.filtering import filter_tenders
 from .domain.models import Evaluation, ParseResult, Profile, Verdict
 from .profile import load_profile
 from .report import render_json, render_markdown
+from .sanitize import clean
 
 _ORDER = {Verdict.GO: 0, Verdict.REVIEW: 1, Verdict.NO_GO: 2}
 
@@ -29,9 +32,23 @@ def render(evals: Sequence[Evaluation], issues: int, total: int) -> str:
     lines = [f"{total} tenders parsed, {len(evals)} match the profile, {issues} skipped", ""]
     for e in evals:
         t = e.tender
-        lines.append(f"[{e.verdict}] {t.source}:{t.id} | {t.buyer[:50]} | {t.title[:80]}")
-        lines.extend(f"    {c.outcome.value:<7} {c.name:<9} {c.evidence}" for c in e.criteria)
+        ident, buyer, title = clean(t.id), clean(t.buyer), clean(t.title)
+        lines.append(f"[{e.verdict}] {t.source}:{ident} | {buyer[:50]} | {title[:80]}")
+        if t.url:
+            lines.append(f"    notice  {t.url}")
+        lines.extend(
+            f"    {c.outcome.value:<7} {c.name:<9} {clean(c.evidence)}" for c in e.criteria
+        )
     return "\n".join(lines)
+
+
+def _encodable(text: str, encoding: str) -> str:
+    """Spell what the stream cannot encode as ``\\uXXXX``, which also stays valid JSON."""
+    try:
+        text.encode(encoding)
+        return text
+    except UnicodeEncodeError:
+        return "".join(c if c.encode(encoding, "ignore") else json.dumps(c)[1:-1] for c in text)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -57,7 +74,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if a.out is not None:
         a.out.write_text(text, encoding="utf-8")
     else:
-        print(text, end="")
+        print(_encodable(text, sys.stdout.encoding or "utf-8"), end="")
     return 0
 
 
