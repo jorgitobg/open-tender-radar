@@ -69,8 +69,19 @@ def parse_placsp(payload: bytes) -> ParseResult:
     tenders: list[Tender] = []
     issues: list[ParseIssue] = []
     n = 0
+    root: str | None = None
     try:
-        for _, el in ET.iterparse(io.BytesIO(payload), events=("end",)):
+        events = ET.iterparse(io.BytesIO(payload), events=("start", "end"))
+        for event, el in events:
+            if event == "start":
+                if root is None:
+                    root = el.tag
+                    if root != f"{_ATOM}feed":
+                        issues.append(
+                            ParseIssue(Source.PLACSP, "<feed>", "unreadable: not an Atom feed")
+                        )
+                        break
+                continue
             if el.tag != f"{_ATOM}entry":
                 continue
             n += 1
