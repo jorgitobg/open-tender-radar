@@ -69,7 +69,7 @@ def _parse(
     except (OSError, ValueError, LookupError) as exc:
         _reject(p, flag, path, exc)
     for issue in result.issues:
-        if issue.ref in ("<response>", "<feed>"):
+        if issue.ref in ("<response>", "<feed>") and issue.reason.startswith("unreadable: "):
             _reject(p, flag, path, issue.reason)
     return result
 
@@ -87,7 +87,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     results += [_parse(p, "--placsp", f, parse_placsp) for f in a.placsp]
     try:
         profile = load_profile(a.profile)
-    except (OSError, ValueError, TypeError, RecursionError, yaml.YAMLError) as exc:
+    except (
+        OSError,
+        ValueError,
+        TypeError,
+        LookupError,  # PyYAML raises these three on bad explicit tags
+        AttributeError,
+        ArithmeticError,
+        RecursionError,
+        yaml.YAMLError,
+    ) as exc:
         _reject(p, "--profile", a.profile, exc)
     evals = triage(results, profile, a.today)
     issues = sum(len(r.issues) for r in results)

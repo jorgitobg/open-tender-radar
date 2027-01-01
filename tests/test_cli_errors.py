@@ -33,8 +33,24 @@ def _fails(argv: list[str], capsys: pytest.CaptureFixture[str]) -> str:
         b"cpv_prefixes: 72\n",
         b"cpv_prefixes: ['72']\nsince: 2026-13-45\n",
         b"[" * 100_000,
+        b"x: !!bool maybe\n",
+        b"x: !!int ''\n",
+        b"x: !!timestamp soon\n",
+        b"x: " + b"1:" * 200 + b"1.0\n",
     ],
-    ids=["missing", "latin-1", "bad-yaml", "not-mapping", "not-a-list", "bad-date", "too-deep"],
+    ids=[
+        "missing",
+        "latin-1",
+        "bad-yaml",
+        "not-mapping",
+        "not-a-list",
+        "bad-date",
+        "too-deep",
+        "bool-tag",
+        "int-tag",
+        "time-tag",
+        "overflow",
+    ],
 )
 def test_bad_profile_exits_2(
     content: bytes | None, tmp_path: Path, capsys: pytest.CaptureFixture[str]
@@ -55,6 +71,7 @@ def test_bad_profile_exits_2(
         ("--ted", b"\xff\xfe\x00"),
         ("--placsp", None),
         ("--placsp", b"<feed><entry>"),
+        ("--placsp", b"<html><body>503 Service Unavailable</body></html>"),
         ("--placsp", b'<?xml version="1.0" encoding="no-such-codec"?><feed/>'),
     ],
 )
@@ -84,5 +101,14 @@ def test_one_bad_notice_is_still_only_skipped(
 ) -> None:
     path = tmp_path / "partial.json"
     path.write_bytes(b'{"notices": [{}]}')
+    assert main(["--profile", str(PROFILE), "--ted", str(path)]) == 0
+    assert "1 skipped" in capsys.readouterr().out
+
+
+def test_notice_numbered_like_a_file_marker_is_only_skipped(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "partial.json"
+    path.write_bytes(b'{"notices": [{"publication-number": "<response>"}]}')
     assert main(["--profile", str(PROFILE), "--ted", str(path)]) == 0
     assert "1 skipped" in capsys.readouterr().out
