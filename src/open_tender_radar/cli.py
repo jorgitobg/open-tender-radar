@@ -5,9 +5,12 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import date
 from pathlib import Path
+from typing import NoReturn
+
+import yaml
 
 from .adapters.placsp import parse_placsp
 from .adapters.ted import parse_ted
@@ -51,6 +54,26 @@ def _encodable(text: str, encoding: str) -> str:
         return "".join(c if c.encode(encoding, "ignore") else json.dumps(c)[1:-1] for c in text)
 
 
+def _reject(p: argparse.ArgumentParser, flag: str, path: Path, reason: object) -> NoReturn:
+    """Exit 2 with one printable line naming the file."""
+    detail = (reason.strerror if isinstance(reason, OSError) else None) or str(reason)
+    p.error(clean(" ".join(f"{flag} {path}: {detail}".split())))
+
+
+def _parse(
+    p: argparse.ArgumentParser, flag: str, path: Path, parser: Callable[[bytes], ParseResult]
+) -> ParseResult:
+    """Parse one input file; bad records stay issues, an unreadable file is an error."""
+    try:
+        result = parser(path.read_bytes())
+    except (OSError, ValueError, LookupError) as exc:
+        _reject(p, flag, path, exc)
+    for issue in result.issues:
+        if issue.ref in ("<response>", "<feed>"):
+            _reject(p, flag, path, issue.reason)
+    return result
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="open-tender-radar")
     p.add_argument("--profile", type=Path, required=True)
@@ -60,9 +83,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     p.add_argument("--format", choices=["text", "markdown", "json"], default="text")
     p.add_argument("--out", type=Path, help="write the report to this file instead of stdout")
     a = p.parse_args(argv)
-    results = [parse_ted(f.read_bytes()) for f in a.ted]
-    results += [parse_placsp(f.read_bytes()) for f in a.placsp]
-    evals = triage(results, load_profile(a.profile), a.today)
+    results = [_parse(p, "--ted", f, parse_ted) for f in a.ted]
+    results += [_parse(p, "--placsp", f, parse_placsp) for f in a.placsp]
+    try:
+        profile = load_profile(a.profile)
+    except (OSError, ValueError, TypeError, RecursionError, yaml.YAMLError) as exc:
+        _reject(p, "--profile", a.profile, exc)
+    evals = triage(results, profile, a.today)
     issues = sum(len(r.issues) for r in results)
     total = sum(len(r.tenders) for r in results)
     if a.format == "markdown":
